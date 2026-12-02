@@ -51,7 +51,11 @@ internal sealed partial class RabbitMqHostedService(
         {
             try
             {
-                await channel.CloseAsync(cancellationToken).ConfigureAwait(false);
+                // Sem o token do host de propósito: o RabbitMQ.Client guarda o token do CloseAsync no
+                // motivo do fechamento e, com ele, o fechamento posterior da conexão trava até o timeout
+                // quando o host é descartado de forma síncrona (Host.Dispose). O próprio cliente limita
+                // o fechamento do canal pelo ContinuationTimeout.
+                await channel.CloseAsync(CancellationToken.None).ConfigureAwait(false);
                 await channel.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
