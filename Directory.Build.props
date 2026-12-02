@@ -12,6 +12,10 @@
 
   <!-- Metadados NuGet comuns -->
   <PropertyGroup>
+    <!--
+      Versão definida manualmente. O CD (.github/workflows/ci-cd.yml) só publica no nuget.org
+      quando ela é maior que a última publicada. Pré-release: <VersionSuffix>preview.1</VersionSuffix>.
+    -->
     <VersionPrefix>1.0.0</VersionPrefix>
     <Authors>BuildingBlocks</Authors>
     <Company>BuildingBlocks</Company>

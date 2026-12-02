@@ -1,0 +1,175 @@
+name: CI/CD
+
+# Workflow genérico, idêntico em todos os repositórios BuildingBlock.*.Sdk.
+# CI: build, testes e pack de todos os projetos empacotáveis em src/.
+# CD: em push na main, publica no nuget.org somente se a versão definida em
+#     Directory.Build.props (VersionPrefix/VersionSuffix) for maior que a última publicada.
+#     Publicação via Trusted Publishing (OIDC), sem API key fixa:
+#     https://learn.microsoft.com/nuget/nuget-org/trusted-publishing#github-actions
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  ci:
+    name: CI · build, test e pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # inclui testes de integração com Testcontainers, quando houver
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      package-ids: ${{ steps.version.outputs.package-ids }}
+      main-package: ${{ steps.version.outputs.main-package }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore -c Release -p:ContinuousIntegrationBuild=true
+
+      - name: Test
+        run: dotnet test --no-build -c Release
+
+      - name: Pack
+        run: dotnet pack --no-build -c Release -p:ContinuousIntegrationBuild=true
+
+      - name: Pacotes e versão
+        id: version
+        run: |
+          # Lê PackageId e Version de cada projeto empacotável em src/; todos devem ter a mesma versão
+          version=""
+          ids=()
+          for proj in src/*/*.csproj; do
+            props=$(dotnet msbuild "$proj" -p:Configuration=Release \
+              -getProperty:IsPackable -getProperty:PackageId -getProperty:Version)
+            [ "$(jq -r .Properties.IsPackable <<< "$props")" = "true" ] || continue
+            id=$(jq -r .Properties.PackageId <<< "$props")
+            v=$(jq -r .Properties.Version <<< "$props")
+            if [ -n "$version" ] && [ "$v" != "$version" ]; then
+              echo "::error::Versões divergentes: ${ids[0]}=$version, $id=$v"
+              exit 1
+            fi
+            version=$v
+            ids+=("$id")
+          done
+          if [ ${#ids[@]} -eq 0 ]; then
+            echo "::error::Nenhum projeto empacotável encontrado em src/."
+            exit 1
+          fi
+          # Pacote principal (link do environment): o de nome mais curto, ex. BuildingBlocks.Core
+          main=$(printf '%s\n' "${ids[@]}" | awk '{ print length, $0 }' | sort -n | head -1 | cut -d' ' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "package-ids=${ids[*]}" >> "$GITHUB_OUTPUT"
+          echo "main-package=$main" >> "$GITHUB_OUTPUT"
+          echo "Versão \`$version\`: ${ids[*]}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+          if-no-files-found: error
+          retention-days: 14
+
+  version-check:
+    name: CD · verificar versão
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Comparar com o nuget.org
+        id: check
+        run: python3 .github/scripts/check-nuget-version.py "${{ needs.ci.outputs.version }}" ${{ needs.ci.outputs.package-ids }}
+
+  publish:
+    name: CD · publicar no NuGet
+    needs: [ci, version-check]
+    if: needs.version-check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/${{ needs.ci.outputs.main-package }}/${{ needs.ci.outputs.version }}
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: write # criar a tag e a release
+      id-token: write # token OIDC do GitHub, trocado por uma API key temporária do NuGet
+    env:
+      VERSION: ${{ needs.ci.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      # A API key temporária vale 1 hora: o login fica imediatamente antes do push.
+      - name: NuGet login (OIDC → API key temporária)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }} # nome do perfil no nuget.org, não o e-mail
+
+      - name: Push para o nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          # Os .snupkg ao lado de cada .nupkg são enviados junto automaticamente
+          dotnet nuget push "packages/*.nupkg" \
+            --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" \
+            --skip-duplicate
+
+      - name: Tag e release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$VERSION"
+          flags=()
+          [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+          gh release create "$tag" packages/*.nupkg \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --generate-notes \
+            "${flags[@]}"
