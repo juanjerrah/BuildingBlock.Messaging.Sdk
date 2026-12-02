@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>BuildingBlocks.Messaging.RabbitMq</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>BuildingBlocks.Messaging.RabbitMq</PackageId>
+    <Description>Transporte RabbitMQ do BuildingBlocks.Messaging: conexão padronizada, declaração de exchanges/filas/DLQ, publisher confirms e consumers com retry.</Description>
+    <PackageTags>messaging;rabbitmq;amqp;microservices;buildingblocks</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A mesma documentação acompanha todos os pacotes de mensageria -->
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.Tests" />
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
+  </ItemGroup>
+</Project>

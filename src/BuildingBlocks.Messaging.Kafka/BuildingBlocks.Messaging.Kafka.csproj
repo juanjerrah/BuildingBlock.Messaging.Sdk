@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>BuildingBlocks.Messaging.Kafka</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>BuildingBlocks.Messaging.Kafka</PackageId>
+    <Description>Transporte Kafka do BuildingBlocks.Messaging: configuração padronizada (SASL/SSL), criação de tópicos, producer idempotente, consumers com commit seguro, dead-letter topic e serialização Avro com Schema Registry.</Description>
+    <PackageTags>messaging;kafka;avro;schema-registry;microservices;buildingblocks</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A mesma documentação acompanha todos os pacotes de mensageria -->
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.Tests" />
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="Confluent.SchemaRegistry.Serdes.Avro" />
+  </ItemGroup>
+</Project>

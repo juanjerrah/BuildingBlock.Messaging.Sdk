@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>BuildingBlocks.Messaging</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>BuildingBlocks.Messaging</PackageId>
+    <Description>Building block de mensageria: abstrações de producer/consumer, envelope e headers padronizados, retry, dead-letter, tracing e serialização JSON. Use junto com BuildingBlocks.Messaging.RabbitMq e/ou BuildingBlocks.Messaging.Kafka.</Description>
+    <PackageTags>messaging;rabbitmq;kafka;microservices;buildingblocks</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A mesma documentação acompanha todos os pacotes de mensageria -->
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.Tests" />
+    <InternalsVisibleTo Include="BuildingBlocks.Messaging.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+</Project>
